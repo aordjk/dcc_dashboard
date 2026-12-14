@@ -3108,7 +3108,7 @@
       else if (kind === 'hot') a = cmpT('recurring at the same spot — add to the PM route and verify fix quality', 'เกิดซ้ำจุดเดิม — เพิ่มเข้ารอบ PM และตรวจคุณภาพการซ่อม');
       else if (old) a = cmpT('escalate work orders older than 30 days', 'เร่งปิดคำสั่งงานที่ค้างเกิน 30 วัน');
       else a = cmpT('stable — keep monitoring', 'ทรงตัว — เฝ้าระวังต่อเนื่อง');
-      return `<div class="mt-1 text-[10px] leading-snug text-slate-400"><i class="fa-solid fa-lightbulb text-amber-400 mr-1"></i>${cmpEsc(bits.join(' · '))}<div class="text-slate-500 italic">${cmpT('Action', 'แนวทาง')}: ${cmpEsc(a)}</div></div>`;
+      return `<div class="mt-1 text-[10px] leading-snug text-slate-400"><i class="fa-solid fa-lightbulb text-amber-400 mr-1"></i>${cmpEsc(bits.join(' · '))}<div class="text-slate-500 italic">${cmpT('Action', 'แนวทาง')}:</div></div>`;
     }
     // Full location: component › location (component omitted when already part of the location)
     function cmpLocFull(r) {
@@ -3393,7 +3393,7 @@
       const pct = (a, c) => (c ? (a - c) / c * 100 : 0);
       const f = v => v === null || v === undefined ? 'N/A' : v.toFixed(1) + '%';
       const ul = items => `<ul class="list-disc pl-4 mt-2 space-y-1.5">${items.filter(Boolean).map(i => `<li>${i}</li>`).join('')}</ul>`;
-      const act = t => `<span class="text-emerald-400 font-bold">${cmpT('Action', 'แนวทาง')}:</span> ${t}`;
+      const act = () => `<span class="text-emerald-400 font-bold">${cmpT('Action', 'แนวทาง')}:</span> `; // Action is typed by the user
       if (!latest) return [cmpT('No data for the current filters.', 'ไม่มีข้อมูลตามตัวกรอง'), '', ''];
       if (!prev) {
         const msg = cmpT('Only one month in scope. Widen the Month filter or upload more months to see shifts.', 'มีข้อมูลเพียง 1 เดือน กรุณาเลือกหรืออัปโหลดหลายเดือนเพื่อดูการเปลี่ยนแปลง');
@@ -3490,7 +3490,7 @@
       const sla = (v, t) => v === null || v === undefined ? b('N/A') : (v < t ? bad : good)(v.toFixed(1) + '%');
       const trendB = t => (t > 0 ? bad : good)((t >= 0 ? '+' : '') + t.toFixed(0) + '%');
       const ul = items => `<ul class="list-disc pl-4 mt-2 space-y-1.5 text-slate-300">${items.filter(Boolean).map(i => `<li>${i}</li>`).join('')}</ul>`;
-      const act = t => `<span class="text-emerald-400 font-bold">${L('Action', 'แนวทาง')}:</span> ${t}`;
+      const act = () => `<span class="text-emerald-400 font-bold">${L('Action', 'แนวทาง')}:</span> `; // Action is typed by the user
       const cnt = (arr, f) => { const m = new Map(); arr.forEach(r => { const k = f(r); if (k) m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].sort((a, c) => c[1] - a[1]); };
       const type = r => r.probType || r.c || 'Other';
       const pend = r => ['NEW', 'ASSIGNMENT', 'ACKNOWLEDGEMENT', 'INPROGRESS'].includes(String(r.st || '').toUpperCase());
@@ -3582,7 +3582,7 @@ function dccExecPanel(hostId, o) {
   const strip = h => String(h == null ? '' : h).replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
   (window.__execSummaries = window.__execSummaries || {})[hostId] = window.__execSummary = { title: o.title, status: o.status, statusLabel: st[1], headline: strip(o.headline),
     tiles: (o.tiles || []).map(t => ({ l: strip(t.l), v: strip(t.v), t: strip(t.t), s: t.s })),
-    risks: (o.risks || []).map(strip), actions: (o.actions || []).map(a => ({ a: strip(a.a), o: strip(a.o), d: strip(a.d) })) };
+    risks: (o.risks || []).map(strip), actions: (o.actions || []).map((a, i) => ({ a: (window.__execActions || {})[hostId + ':' + i] || '', o: '', d: '' })) };
   const tone = s => s === 'r' ? 'text-rose-400' : s === 'a' ? 'text-amber-400' : s === 'g' ? 'text-emerald-400' : 'text-sky-400';
   const dot = s => s === 'r' ? 'bg-rose-500' : s === 'a' ? 'bg-amber-500' : s === 'g' ? 'bg-emerald-500' : 'bg-sky-500';
   const tiles = (o.tiles || []).map(t => `
@@ -3591,9 +3591,9 @@ function dccExecPanel(hostId, o) {
       <div class="text-xl font-extrabold ${tone(t.s)} mt-1">${t.v}</div>
       <div class="text-[10px] text-slate-400 mt-0.5 leading-snug">${t.t || ''}</div></div>`).join('');
   const risks = (o.risks || []).map((r, i) => `<li class="flex gap-2"><span class="font-bold text-rose-400 shrink-0">${i + 1}.</span><span>${r}</span></li>`).join('');
+  // Action text is typed by the user; it is kept while the page stays open and goes into the PowerPoint export
   const acts = (o.actions || []).map((a, i) => `
-    <li class="rounded-md bg-slate-900/50 border border-slate-800 p-2"><div class="flex gap-2"><span class="font-bold text-emerald-400 shrink-0">${i + 1}.</span><span>${a.a}</span></div>
-      <div class="flex flex-wrap gap-1.5 mt-1.5 pl-5"><span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">👤 ${a.o}</span><span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/25">⏱ ${a.d}</span></div></li>`).join('');
+    <li class="rounded-md bg-slate-900/50 border border-slate-800 p-2"><div class="flex gap-2"><span class="font-bold text-emerald-400 shrink-0">${i + 1}. Action:</span><span contenteditable="true" class="flex-1 min-w-0 outline-none border-b border-dashed border-slate-600" oninput="(window.__execActions=window.__execActions||{})['${hostId}:${i}']=this.innerText; window.__execSummaries['${hostId}'].actions[${i}].a=this.innerText">${String((window.__execActions || {})[hostId + ':' + i] || '').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span></div></li>`).join('');
   host.innerHTML = `
   <div class="exec-bottomline rounded-xl border border-${st[0]}-500/40 bg-${st[0]}-950/10 p-4 space-y-3 text-xs">
     <div class="flex flex-wrap items-center gap-2 justify-between">
