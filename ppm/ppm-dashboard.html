@@ -1848,8 +1848,7 @@
             const points = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: true }, false);
             if (points.length > 0) {
               const clickedMonth = chart.data.labels[points[0].index];
-              ppmMsToggle('Month', clickedMonth);
-              updateDashboard();
+              ppmClick('Month', clickedMonth);
             }
           },
           plugins: {
@@ -1941,8 +1940,7 @@
             const points = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: false }, false);
             if (points.length > 0) {
               const clickedMonth = chart.data.labels[points[0].index];
-              ppmMsToggle('Month', clickedMonth);
-              updateDashboard();
+              ppmClick('Month', clickedMonth);
             }
           },
           plugins: {
@@ -2024,8 +2022,7 @@
             const points = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: true }, false);
             if (points.length > 0) {
               const clickedCat = chart.data.labels[points[0].index];
-              ppmMsToggle('Category', clickedCat);
-              updateDashboard();
+              ppmClick('Category', clickedCat);
             }
           },
           plugins: {
@@ -2094,8 +2091,7 @@
             const points = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: true }, false);
             if (points.length > 0) {
               const clickedF = chart.data.labels[points[0].index];
-              ppmMsToggle('Frequency', clickedF);
-              updateDashboard();
+              ppmClick('Frequency', clickedF);
             }
           },
           plugins: {
@@ -2409,7 +2405,7 @@
         ] },
         options: {
           indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-          onClick: (evt, els, chart) => { const p = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: true }, false); if (p.length) { ppmMsToggle('Component', chart.data.labels[p[0].index]); updateDashboard(); } },
+          onClick: (evt, els, chart) => { const p = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: true }, false); if (p.length) { ppmClick('Component', chart.data.labels[p[0].index]); } },
           layout: { padding: { right: 70 } },
           scales: {
             x: { beginAtZero: true, grid: { color: 'rgba(148,163,184,.12)' }, ticks: { color: '#94a3b8', precision: 0 } },
@@ -2811,7 +2807,9 @@ function dccExecPanel(hostId, o) {
 
     // Read-only snapshot for the main dashboard's shared export template
     window.getPpmExportData = function () {
-      return { title: document.getElementById('projectTitle')?.textContent || 'PPM Dashboard', files: Array.from(LOADED_FILE_NAMES || []), pending: filteredPendingList, lang: currentLang,
+      return { rows: AGGREGATED_CUBE.filter(row => ppmCompOk(row) && ppmTimeOk(row[8], row[9], row[10]) && ppmIn('Month', row[0]) && (selectedTeams.size === 0 || selectedTeams.has(row[1])) && ppmIn('Category', row[2]) && ppmIn('Frequency', row[3]) && ppmIn('Status', row[4]))
+                 .map(([m, team, cat, freq, stg, sla, cnt]) => ({ m, team, cat, freq, stg, sla, cnt })),
+      title: document.getElementById('projectTitle')?.textContent || 'PPM Dashboard', files: Array.from(LOADED_FILE_NAMES || []), pending: filteredPendingList, lang: currentLang,
                isDataLoaded: !document.getElementById('dashboardWrapper').classList.contains('hidden') };
     };
 
@@ -2837,6 +2835,7 @@ function dccExecPanel(hostId, o) {
       };
       // PDF / PowerPoint use the host's shared corporate template
       window.exportToPDF = function () { document.getElementById('exportMenu')?.classList.add('hidden'); toParent({ type: 'export-request', kind: 'pdf' }); };
+      window.exportToWord = function () { document.getElementById('exportMenu')?.classList.add('hidden'); toParent({ type: 'export-request', kind: 'docx' }); };
       window.exportToPPTX = function () { document.getElementById('exportMenu')?.classList.add('hidden'); toParent({ type: 'export-request', kind: 'pptx' }); };
       window.addEventListener('message', async (e) => {
         const d = e.data || {};
@@ -2920,6 +2919,52 @@ function dccExecPanel(hostId, o) {
     // providers, categories ... can be compared side by side.
     // The original <select>s stay hidden at "All" for compatibility.
     // ======================================================================
+    // ---- Chart drill history: click a chart = filter, click it again (or the back button) = one step back ----
+    function dccMakeDrill(opt) {
+        const hist = [];
+        let btn = null;
+        const sig = () => JSON.stringify(opt.get());
+        const sync = () => { if (hist.length && hist[hist.length - 1].after !== sig()) hist.length = 0; };   // filters changed by hand
+        function paint() {
+            sync();
+            if (!btn) {
+                if (!hist.length) return;
+                btn = document.createElement('button');
+                btn.type = 'button'; btn.className = 'dcc-no-export'; btn.setAttribute('data-html2canvas-ignore', 'true');
+                btn.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:9999;padding:9px 16px;border-radius:999px;background:#4f46e5;color:#fff;font:600 12px Tahoma,sans-serif;border:1px solid #a5b4fc;box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer';
+                btn.onclick = back; document.body.appendChild(btn);
+            }
+            btn.style.display = hist.length && (!opt.visible || opt.visible()) ? 'block' : 'none';
+            btn.textContent = (opt.th && opt.th() ? '↩ ย้อนกลับ 1 ขั้น' : '↩ Back one step') + ' (' + hist.length + ')';
+        }
+        function back(e) { if (e) e.stopPropagation(); sync(); if (hist.length) opt.set(hist.pop().before); paint(); }
+        function click(key, apply) {
+            sync();
+            if (hist.some(h => h.key === key)) return back();
+            const before = opt.get(), was = JSON.stringify(before);
+            apply();
+            const after = sig();
+            if (after !== was) hist.push({ key, before, after });
+            paint();
+        }
+        ['click', 'change'].forEach(t => document.addEventListener(t, () => setTimeout(paint, 80)));
+        return { click, back, paint };
+    }
+
+    const DCC_DRILL = dccMakeDrill({
+      th: () => currentLang === 'th',
+      get: () => ({ n: UNFINISH_TASKS_DATA.length, c: AGGREGATED_CUBE.length, sel: [...document.querySelectorAll('select[id^="filter"]')].map(e => [e.id, e.value]),
+        ms: Object.entries(DCC_MS).map(([id, st]) => [id, st.all, [...st.sel].sort()]) }),
+      set: s => {
+        s.sel.forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
+        s.ms.forEach(([id, all, sel]) => { const st = DCC_MS[id]; if (st) { st.all = all; st.sel = new Set(sel); } });
+        ppmSyncTeams();
+        s.ms.forEach(([id]) => msSync(id));
+        updateDashboard();
+      }
+    });
+    function ppmClick(kind, v) { setTimeout(() => DCC_DRILL.click(kind + ':' + v, () => { ppmMsToggle(kind, v); updateDashboard(); }), 0); }
+
     const PPM_MS = { Year: 'filterYear', Month: 'filterMonth', Week: 'filterWeek', Day: 'filterDay', Team: 'filterTeam', Category: 'filterCategory', Frequency: 'filterFrequency', Status: 'filterStatus', Component: 'filterComponent' };
     const ppmMsId = k => 'ms_' + PPM_MS[k];
     function ppmIn(kind, v) { const st = DCC_MS[ppmMsId(kind)]; return !st || st.all || st.sel.has(v); }

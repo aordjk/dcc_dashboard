@@ -165,6 +165,9 @@
             <button onclick="exportToPowerPoint()" class="w-full text-left px-3 py-2 rounded-lg text-slate-200 hover:bg-slate-800/80 hover:text-amber-400 flex items-center gap-2.5 transition">
               <i class="fa-solid fa-file-powerpoint text-amber-500 text-sm"></i> <span id="optPptText">Slide PPTX</span>
             </button>
+            <button id="optWordBtn" onclick="exportToWordReport()" class="hidden w-full text-left px-3 py-2 rounded-lg text-slate-200 hover:bg-slate-800/80 hover:text-blue-400 items-center gap-2.5 transition">
+              <i class="fa-solid fa-file-word text-blue-400 text-sm"></i> <span>Word Report (.docx)</span>
+            </button>
             <button onclick="window.print()" class="w-full text-left px-3 py-2 rounded-lg text-slate-200 hover:bg-slate-800/80 hover:text-blue-400 flex items-center gap-2.5 transition">
               <i class="fa-solid fa-print text-sky-400 text-sm"></i> <span id="optPrintText">Print Preview</span>
             </button>
@@ -1186,6 +1189,54 @@
       }
     }
 
+    // ---- Chart drill history: click a chart = filter, click it again (or the back button) = one step back ----
+    function dccMakeDrill(opt) {
+        const hist = [];
+        let btn = null;
+        const sig = () => JSON.stringify(opt.get());
+        const sync = () => { if (hist.length && hist[hist.length - 1].after !== sig()) hist.length = 0; };   // filters changed by hand
+        function paint() {
+            sync();
+            if (!btn) {
+                if (!hist.length) return;
+                btn = document.createElement('button');
+                btn.type = 'button'; btn.className = 'dcc-no-export'; btn.setAttribute('data-html2canvas-ignore', 'true');
+                btn.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:9999;padding:9px 16px;border-radius:999px;background:#4f46e5;color:#fff;font:600 12px Tahoma,sans-serif;border:1px solid #a5b4fc;box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer';
+                btn.onclick = back; document.body.appendChild(btn);
+            }
+            btn.style.display = hist.length && (!opt.visible || opt.visible()) ? 'block' : 'none';
+            btn.textContent = (opt.th && opt.th() ? '↩ ย้อนกลับ 1 ขั้น' : '↩ Back one step') + ' (' + hist.length + ')';
+        }
+        function back(e) { if (e) e.stopPropagation(); sync(); if (hist.length) opt.set(hist.pop().before); paint(); }
+        function click(key, apply) {
+            sync();
+            if (hist.some(h => h.key === key)) return back();
+            const before = opt.get(), was = JSON.stringify(before);
+            apply();
+            const after = sig();
+            if (after !== was) hist.push({ key, before, after });
+            paint();
+        }
+        ['click', 'change'].forEach(t => document.addEventListener(t, () => setTimeout(paint, 80)));
+        return { click, back, paint };
+    }
+
+    let cwoSourceSel = null;   // set by clicking the Source donut
+    const DCC_DRILL = dccMakeDrill({
+      th: () => currentLang === 'th',
+      visible: () => (window.CWO_MODE || 'dashboard') === 'dashboard',
+      get: () => ({ n: records.length, sel: [...document.querySelectorAll('select[id^="filter"]')].map(e => [e.id, e.value]),
+        ms: Object.entries(DCC_MS).filter(([id]) => /^filter/.test(id)).map(([id, st]) => [id, st.all, [...st.sel].sort()]),
+        cats: [...selectedCategories].sort(), stages: [...selectedStages].sort(), q: document.getElementById('tableSearch').value, src: cwoSourceSel }),
+      set: s => {
+        s.sel.forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
+        selectedCategories = [...s.cats]; selectedStages = [...s.stages]; cwoSourceSel = s.src;
+        document.getElementById('tableSearch').value = s.q;
+        s.ms.forEach(([id, all, sel]) => { const st = DCC_MS[id]; if (st) { st.all = all; st.sel = new Set(sel); msSync(id); } });
+        buildCategoryCheckboxes(); buildStageCheckboxes(); applyFilters();
+      }
+    });
+
     function initCharts() {
       // Action Taken Trend
       actionChart = new Chart(document.getElementById('actionTrendChart').getContext('2d'), {
@@ -1203,6 +1254,8 @@
           responsive: true,
           maintainAspectRatio: false,
           layout: { padding: { top: 24 } },
+          onClick: (evt, els, chart) => cwoClickMonthAt(evt, chart),
+          onHover: (e) => { if (e.native) e.native.target.style.cursor = 'pointer'; },
           plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 12, font: { size: 11 } } } },
           scales: {
             x: { grid: { display: false }, ticks: { color: '#94a3b8' } },
@@ -1248,9 +1301,7 @@
           onClick: (evt, elements) => {
             if (elements.length > 0) {
               const clickedMonth = META.months[elements[0].index];
-              const sel = document.getElementById('filterMonth');
-              sel.value = (sel.value === clickedMonth) ? 'All' : clickedMonth;
-              applyFilters();
+              cwoClickMonth(clickedMonth);
             }
           }
         }
@@ -1328,6 +1379,8 @@
                     c.fillStyle = chart.data.datasets[i].borderColor; c.font = 'bold 10px sans-serif'; c.textAlign = 'right'; c.fillText('Target 90%', a.right - 4, y - 4); c.restore();
                 } }],
                 options: {
+          onClick: (evt, els, chart) => cwoClickMonthAt(evt, chart),
+          onHover: (e) => { if (e.native) e.native.target.style.cursor = 'pointer'; },
           responsive: true,
           maintainAspectRatio: false,
           layout: { padding: { top: 28, bottom: 4 } },
@@ -1395,9 +1448,7 @@
           onClick: (evt, elements) => {
             if (elements.length > 0) {
               const catName = categoryChart.data.labels[elements[0].index];
-              selectedCategories = [catName];
-              buildCategoryCheckboxes();
-              applyFilters();
+              DCC_DRILL.click('cat:' + catName, () => { selectedCategories = [catName]; buildCategoryCheckboxes(); applyFilters(); });
             }
           }
         }
@@ -1431,7 +1482,12 @@
               }
             }
           },
-          cutout: '68%'
+          cutout: '68%',
+          onClick: (evt, els) => {
+            if (!els.length) return;
+            const src = sourceChart.data.labels[els[0].index];
+            DCC_DRILL.click('source:' + src, () => { cwoSourceSel = cwoSourceSel === src ? null : src; applyFilters(); });
+          }
         }
       });
 
@@ -1481,10 +1537,12 @@
           onClick: (evt, elements) => {
             if (elements.length > 0) {
               const clickedComp = META.components[elements[0].index];
-              const cur = msValues('filterComponent');
-              if (cur.length === 1 && cur[0] === clickedComp) msClear('filterComponent', true);
-              else { const st = DCC_MS.filterComponent; st.sel = new Set([clickedComp]); st.all = false; msSync('filterComponent'); }
-              applyFilters();
+              DCC_DRILL.click('comp:' + clickedComp, () => {
+                const cur = msValues('filterComponent');
+                if (cur.length === 1 && cur[0] === clickedComp) msClear('filterComponent', true);
+                else { const st = DCC_MS.filterComponent; st.sel = new Set([clickedComp]); st.all = false; msSync('filterComponent'); }
+                applyFilters();
+              });
             }
           }
         }
@@ -1527,12 +1585,19 @@
           onClick: (evt, elements) => {
             if (elements.length > 0) {
               const pType = top10Chart.data.labels[elements[0].index];
-              document.getElementById('tableSearch').value = pType;
-              applyFilters();
+              DCC_DRILL.click('problem:' + pType, () => { document.getElementById('tableSearch').value = pType; applyFilters(); });
             }
           }
         }
       });
+    }
+
+    function cwoClickMonth(m) {
+      DCC_DRILL.click('month:' + m, () => { const sel = document.getElementById('filterMonth'); sel.value = (sel.value === m) ? 'All' : m; applyFilters(); });
+    }
+    function cwoClickMonthAt(evt, chart) {
+      const p = chart.getElementsAtEventForMode(evt, 'index', { intersect: false }, false);
+      if (p.length) cwoClickMonth(META.months[p[0].index]);
     }
 
     // Generate unique Filter Key to remember manual customizations
@@ -1542,7 +1607,7 @@
       const compVal = (typeof msValues === 'function' ? msValues('filterComponent') : []).sort().join('|') || 'All';
       const searchVal = document.getElementById('tableSearch') ? document.getElementById('tableSearch').value.toLowerCase().trim() : '';
       const catKey = [...selectedCategories].sort().join(',');
-      const stKey = [...selectedStages].sort().join(',');
+      const stKey = [...selectedStages].sort().join(',') + (cwoSourceSel ? '|src:' + cwoSourceSel : '');
       const tKey = ['filterYear', 'filterWeek', 'filterDay'].map(id => document.getElementById(id)?.value || 'All').join('/');
       const prKey = (typeof msValues === 'function' ? msValues('filterProbType') : []).sort().join(',');
       return `${projectName}_${currentLang}_T:${tKey}_M:${mVal}_P:${pVal}_C:${compVal}_CATS:${catKey}_ST:${stKey}_PT:${prKey}_SLA:${['filterRespSla', 'filterResSla'].map(id => document.getElementById(id)?.value || 'All').join('/')}_S:${searchVal}`;
@@ -1572,7 +1637,7 @@
         const matchM = (mVal === 'All' || r.m === mVal);
         const matchP = (pVal === 'All' || itemP.toUpperCase() === pVal.toUpperCase());
         const matchComp = compOk(r.comp);
-        const matchCat = selectedCategories.includes(r.c);
+        const matchCat = selectedCategories.includes(r.c) && (!cwoSourceSel || r.src === cwoSourceSel);
  const matchStage = selectedStages.includes(r.st) && probOk(r.probType || r.c);
         
         const matchSearch = !searchVal || (
@@ -1601,6 +1666,7 @@
       ['filterRespSla', 'filterResSla'].forEach(id => { document.getElementById(id).value = 'All'; });
       if (DCC_MS.filterComponent) msClear('filterComponent', true);
       document.getElementById('tableSearch').value = '';
+      cwoSourceSel = null;
       if (typeof msClear === 'function' && DCC_MS.filterProbType) msClear('filterProbType', true);
       selectedCategories = [...META.categories];
       selectedStages = [...META.stages];
@@ -2768,7 +2834,7 @@
 
     // Read-only snapshot used by the main dashboard's shared export template (PDF / PPTX)
     window.getCwoExportData = function () {
-      return { projectName, records, filteredRecords, isDataLoaded, lang: currentLang, META, mode: window.CWO_MODE || 'dashboard' };
+      return { projectName, records, filteredRecords, sourceSel: cwoSourceSel, search: document.getElementById('tableSearch').value.trim(), isDataLoaded, lang: currentLang, META, mode: window.CWO_MODE || 'dashboard' };
     };
 
     function processParsedData(data, fileName) {
@@ -3912,6 +3978,9 @@ function dccExecPanel(hostId, o) {
       // Replace the standalone upload handlers (no blocking alert() inside the host page).
       // Export menu inside the embedded page -> host builds PDF/PPTX with the shared corporate template
       window.triggerPdfExport = function () { document.getElementById('exportMenu')?.classList.add('hidden'); toParent({ type: 'export-request', kind: 'pdf' }); };
+      // Word is built by the host page, so the menu item only exists when embedded
+      const wb = document.getElementById('optWordBtn'); if (wb) { wb.classList.remove('hidden'); wb.classList.add('flex'); }
+      window.exportToWordReport = function () { document.getElementById('exportMenu')?.classList.add('hidden'); toParent({ type: 'export-request', kind: 'docx' }); };
       window.exportToPowerPoint = function () { document.getElementById('exportMenu')?.classList.add('hidden'); toParent({ type: 'export-request', kind: 'pptx' }); };
 
 
