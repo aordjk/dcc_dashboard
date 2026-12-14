@@ -218,7 +218,9 @@
           </div>
         <div class="flex flex-col min-w-[150px] max-w-[220px] flex-1"><label id="lblFProb" class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">Problem Type</label><div id="filterProbType" class="w-full"></div></div>
         <div class="flex flex-col min-w-[85px] max-w-[120px] flex-1"><label id="lblFPrio" class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">Priority</label><select id="filterPriority" onchange="applyFilters()" class="w-full bg-slate-950 border border-slate-700 text-slate-200 text-xs rounded-lg px-2 py-1 focus:ring-1 focus:ring-indigo-500 focus:outline-none"><option value="All">All Priorities</option></select></div>
-          <div class="relative flex flex-col min-w-[120px] max-w-[170px] flex-1"><label id="lblFStage" class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">Status</label>
+          <div class="flex flex-col min-w-[110px] max-w-[145px] flex-1"><label id="lblFRespSla" class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">Respond SLA</label><select id="filterRespSla" onchange="applyFilters()" class="w-full bg-slate-950 border border-slate-700 text-slate-200 text-xs rounded-lg px-2 py-1 focus:ring-1 focus:ring-indigo-500 focus:outline-none"><option value="All">All</option><option value="1">Pass</option><option value="0">Fail</option><option value="none">No result</option></select></div>
+        <div class="flex flex-col min-w-[110px] max-w-[145px] flex-1"><label id="lblFResSla" class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">Resolve SLA</label><select id="filterResSla" onchange="applyFilters()" class="w-full bg-slate-950 border border-slate-700 text-slate-200 text-xs rounded-lg px-2 py-1 focus:ring-1 focus:ring-indigo-500 focus:outline-none"><option value="All">All</option><option value="1">Pass</option><option value="0">Fail</option><option value="none">No result</option></select></div>
+        <div class="relative flex flex-col min-w-[120px] max-w-[170px] flex-1"><label id="lblFStage" class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">Status</label>
             <button type="button" onclick="toggleMultiDropdown('stageDropdown')" class="w-full bg-slate-950 border border-slate-700 hover:border-slate-500 rounded-lg px-2 py-1 text-xs text-left text-slate-200 flex justify-between items-center">
               <span id="stageSelectedLabel" class="truncate">All Stages</span>
               <i class="fa-solid fa-chevron-down text-[10px] text-slate-500 ml-1"></i>
@@ -279,7 +281,7 @@
   <main id="dashboardMain" class="max-w-[1750px] mx-auto px-4 lg:px-8 py-6 space-y-6 hidden">
 
     <!-- Score Cards / KPI Metrics -->
-    <div data-pdf-block="kpis" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+    <div data-pdf-block="kpis" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
       <div class="density-target bg-[#0f172a] border border-slate-800/90 rounded-2xl p-4 shadow-lg flex flex-col justify-between">
         <div class="flex items-center justify-between text-slate-400">
           <span class="text-[11px] font-bold uppercase tracking-wider" id="kpiLabelTotal">TOTAL RECORDS</span>
@@ -332,6 +334,16 @@
         <div class="mt-2.5">
           <div class="text-2xl lg:text-3xl font-bold text-rose-400 tracking-tight" id="kpiPending">0</div>
           <p class="text-[10px] text-slate-300 font-mono mt-0.5 truncate" id="kpiPendingBreakdown">New: 0 | Open: 0 | Ack: 0 | Prog: 0</p>
+        </div>
+      </div>
+      <div class="density-target bg-[#0f172a] border border-slate-800/90 rounded-2xl p-4 shadow-lg flex flex-col justify-between">
+        <div class="flex items-center justify-between text-teal-400">
+          <span class="text-[11px] font-bold uppercase tracking-wider" id="kpiLabelAction">ACTION TAKEN</span>
+          <i class="fa-solid fa-clipboard-check text-teal-400"></i>
+        </div>
+        <div class="mt-2.5">
+          <div class="text-2xl lg:text-3xl font-bold text-teal-400 tracking-tight" id="kpiAction">N/A</div>
+          <p class="text-[11px] text-slate-500 mt-0.5" id="kpiActionSub">-</p>
         </div>
       </div>
     </div>
@@ -472,6 +484,20 @@
         <div class="h-64 relative">
           <canvas id="slaTrendChart"></canvas>
         </div>
+      </div>
+    </div>
+
+    <!-- Action Taken Trend -->
+    <div data-pdf-block="action-trend" class="bg-[#0f172a] border border-slate-800 rounded-2xl p-5 shadow-xl">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h3 class="text-sm font-bold text-white" id="chartTitleAction">ACTION TAKEN TREND</h3>
+          <p class="text-xs text-slate-400" id="chartSubAction">Monthly work orders with Action Taken recorded, and % of work orders</p>
+        </div>
+        <button onclick="openChartModal('actionTrendChart', 'Action Taken Trend')" class="text-slate-400 hover:text-white p-1 text-xs" title="Expand Chart"><i class="fa-solid fa-expand"></i></button>
+      </div>
+      <div class="h-64 relative">
+        <canvas id="actionTrendChart"></canvas>
       </div>
     </div>
 
@@ -876,6 +902,7 @@
 
     let cwoChart = null;
     let slaChart = null;
+    let actionChart = null;
     let categoryChart = null;
     let sourceChart = null;
     let compChart = null;
@@ -1160,6 +1187,31 @@
     }
 
     function initCharts() {
+      // Action Taken Trend
+      actionChart = new Chart(document.getElementById('actionTrendChart').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: META.months,
+          datasets: [
+            { type: 'line', label: '% recorded', data: [], yAxisID: 'y1', borderColor: '#34d399', backgroundColor: '#34d399', borderWidth: 2.5, tension: 0.3, pointRadius: 4,
+              datalabels: { align: 'top', offset: 4, color: '#34d399', font: { weight: 'bold', size: 10 }, formatter: v => v === null ? '' : v + '%' } },
+            { label: 'Work orders recorded', data: [], yAxisID: 'y', backgroundColor: '#38bdf8', borderRadius: 4,
+              datalabels: { anchor: 'end', align: 'top', color: '#38bdf8', font: { weight: 'bold', size: 10 }, formatter: v => v > 0 ? v.toLocaleString() : '' } }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 24 } },
+          plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 12, font: { size: 11 } } } },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: '#94a3b8' } },
+            y: { beginAtZero: true, grid: { color: 'rgba(51, 65, 85, 0.4)' }, ticks: { color: '#94a3b8', precision: 0 } },
+            y1: { position: 'right', min: 0, max: 110, grid: { display: false }, ticks: { color: '#94a3b8', stepSize: 20, callback: v => v <= 100 ? v + '%' : '' } }
+          }
+        }
+      });
+
       // 1. CWO Trend
       const ctxCwo = document.getElementById('cwoTrendChart').getContext('2d');
       cwoChart = new Chart(ctxCwo, {
@@ -1493,7 +1545,7 @@
       const stKey = [...selectedStages].sort().join(',');
       const tKey = ['filterYear', 'filterWeek', 'filterDay'].map(id => document.getElementById(id)?.value || 'All').join('/');
       const prKey = (typeof msValues === 'function' ? msValues('filterProbType') : []).sort().join(',');
-      return `${projectName}_${currentLang}_T:${tKey}_M:${mVal}_P:${pVal}_C:${compVal}_CATS:${catKey}_ST:${stKey}_PT:${prKey}_S:${searchVal}`;
+      return `${projectName}_${currentLang}_T:${tKey}_M:${mVal}_P:${pVal}_C:${compVal}_CATS:${catKey}_ST:${stKey}_PT:${prKey}_SLA:${['filterRespSla', 'filterResSla'].map(id => document.getElementById(id)?.value || 'All').join('/')}_S:${searchVal}`;
     }
 
     function applyFilters() {
@@ -1515,6 +1567,8 @@
         if (T.yVal !== 'All' && r.yr !== T.yVal) return false;
         if (T.wVal !== 'All' && r.wk !== T.wVal) return false;
         if (T.dVal !== 'All' && r.day !== T.dVal) return false;
+        const slaOk = (id, v) => { const want = document.getElementById(id)?.value || 'All'; return want === 'All' || want === (v === 1 || v === 0 ? String(v) : 'none'); };
+        if (!slaOk('filterRespSla', r.r1) || !slaOk('filterResSla', r.r2)) return false;
         const matchM = (mVal === 'All' || r.m === mVal);
         const matchP = (pVal === 'All' || itemP.toUpperCase() === pVal.toUpperCase());
         const matchComp = compOk(r.comp);
@@ -1544,6 +1598,7 @@
       document.getElementById('filterMonth').value = 'All';
       ['filterYear', 'filterWeek', 'filterDay'].forEach(id => { const el = document.getElementById(id); if (el) el.value = 'All'; });
       document.getElementById('filterPriority').value = 'All';
+      ['filterRespSla', 'filterResSla'].forEach(id => { document.getElementById(id).value = 'All'; });
       if (DCC_MS.filterComponent) msClear('filterComponent', true);
       document.getElementById('tableSearch').value = '';
       if (typeof msClear === 'function' && DCC_MS.filterProbType) msClear('filterProbType', true);
@@ -1588,6 +1643,12 @@
       document.getElementById('kpiMttrSub').innerText = avgMttrMin === null ? noCol
         : `${avgMttrMin.toLocaleString()} ${I18N[currentLang].minsAvg} · ${S.mtCount.toLocaleString()} closed`;
 
+      const atRows = filteredRecords.filter(r => typeof r.at === 'boolean');
+      const atCount = atRows.filter(r => r.at).length;
+      document.getElementById('kpiAction').innerText = atRows.length ? fmtPct(atCount / atRows.length * 100) : 'N/A';
+      document.getElementById('kpiActionSub').innerText = atRows.length
+        ? `${atCount.toLocaleString()} / ${atRows.length.toLocaleString()} ${currentLang === 'th' ? 'ใบงานที่บันทึกแล้ว' : 'work orders recorded'}` : (filteredRecords.length ? noCol : '-');
+
       document.getElementById('kpiPending').innerText = totalPending.toLocaleString();
       document.getElementById('kpiPendingBreakdown').innerText = `New: ${newTasks} | Open: ${openTasks} | Ack: ${ackTasks} | Prog: ${inProgTasks}`;
       
@@ -1620,6 +1681,12 @@
       slaChart.data.datasets[1].data = META.months.map(() => 90);
       slaChart.data.datasets[2].data = respData;
       slaChart.update();
+
+      const atByMonth = META.months.map(m => filteredRecords.filter(r => r.m === m && typeof r.at === 'boolean'));
+      actionChart.data.labels = META.months;
+      actionChart.data.datasets[0].data = atByMonth.map(x => x.length ? +(x.filter(r => r.at).length / x.length * 100).toFixed(1) : null);
+      actionChart.data.datasets[1].data = atByMonth.map(x => x.filter(r => r.at).length);
+      actionChart.update();
 
       const catCountsMap = {};
       META.categories.forEach(c => { catCountsMap[c] = filteredRecords.filter(r => r.c === c).length; });
@@ -2080,6 +2147,11 @@
       document.getElementById('kpiLabelRespSla').innerText = dict.respSla;
       document.getElementById('kpiLabelMttr').innerText = dict.mttr;
       document.getElementById('kpiLabelPending').innerText = dict.pending;
+      const th = currentLang === 'th';
+      document.getElementById('kpiLabelAction').innerText = 'ACTION TAKEN';
+      document.getElementById('chartTitleAction').innerText = th ? 'แนวโน้ม ACTION TAKEN' : 'ACTION TAKEN TREND';
+      document.getElementById('chartSubAction').innerText = th ? 'ใบงานรายเดือนที่บันทึก Action Taken และ % ของใบงานทั้งหมด' : 'Monthly work orders with Action Taken recorded, and % of work orders';
+      ['filterRespSla', 'filterResSla'].forEach(id => Array.from(document.getElementById(id).options).forEach((o, i) => { o.text = (th ? ['ทั้งหมด', 'ผ่าน', 'ไม่ผ่าน', 'ไม่มีผล'] : ['All', 'Pass', 'Fail', 'No result'])[i]; }));
 
       document.getElementById('briefingTitle').innerText = dict.briefingTitle;
       document.getElementById('briefingSubtitle').innerText = dict.briefingSub;
@@ -2644,6 +2716,12 @@
       return unitHours ? n * 60 : n;
     }
 
+    function cwoActionTaken(row) {
+      const k = Object.keys(row).find(h => h.replace(/[^a-z]/gi, '').toLowerCase() === 'actiontaken');
+      if (!k) return null;
+      return !/^(|-|n\/a|null)$/i.test(String(row[k] ?? '').trim());
+    }
+
     function computeCwoKpis(row, C) {
       const created = C.created ? parseCwoDateTime(row[C.created]) : null;
       const ack = C.ack ? parseCwoDateTime(row[C.ack]) : null;
@@ -2750,6 +2828,7 @@
           d: d,
           r1: r1,
           r2: r2,
+          at: cwoActionTaken(row),
           mt: mt,
           src: src,
           probType: prob
