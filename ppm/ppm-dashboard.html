@@ -555,7 +555,7 @@
     // ======================================================================
     const DCC_MS = {};
     const msEsc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const msT = (en, th) => (typeof currentLang !== 'undefined' && currentLang === 'th' ? th : en);
+    const msT = (en, th) => (((typeof currentLang !== 'undefined' && currentLang === 'th') || (typeof CURRENT_LANG !== 'undefined' && CURRENT_LANG === 'TH')) ? th : en);
     function msInit(id, onChange, opts = {}) {
       if (!DCC_MS[id]) DCC_MS[id] = { sel: new Set(), all: true, items: [], open: false, q: '', key: '', onChange, search: !!opts.search, allLbl: 'All', unit: opts.unit || '' };
       return DCC_MS[id];
@@ -575,6 +575,24 @@
       if (!st.all && st.sel.size && st.sel.size === vals.size) st.all = true;
       const all = st.all, sel = st.sel;
       return v => all || sel.has(v);
+    }
+    // keep an opened panel inside the window (shift left / right as needed)
+    function msClamp(dd) {
+      if (!dd) return;
+      dd.style.transform = '';
+      const r = dd.getBoundingClientRect(), W = document.documentElement.clientWidth, pad = 8;
+      let dx = 0;
+      if (r.right > W - pad) dx = (W - pad) - r.right;
+      if (r.left + dx < pad) dx = pad - r.left;
+      if (dx) dd.style.transform = `translateX(${Math.round(dx)}px)`;
+    }
+    // programmatic selection: msPick(id, [values]) ; [] = All
+    function msPick(id, arr, silent) {
+      const st = DCC_MS[id]; if (!st) return;
+      st.q = '';
+      if (!arr || !arr.length) { st.all = true; st.sel.clear(); }
+      else { st.all = false; st.sel = new Set(arr.filter(v => st.items.some(i => i.v === v))); if (!st.sel.size) st.all = true; else if (st.sel.size === st.items.length) { st.all = true; st.sel.clear(); } }
+      msSync(id); if (!silent) st.onChange && st.onChange();
     }
     function msActive(id) { const st = DCC_MS[id]; return !!(st && !st.all); }
     function msValues(id) { const st = DCC_MS[id]; return st && !st.all ? [...st.sel] : []; }
@@ -611,7 +629,7 @@
         e.stopPropagation();
         Object.keys(DCC_MS).forEach(k => { if (k !== id && DCC_MS[k].open) { DCC_MS[k].open = false; document.querySelector(`#${k} .ms-dd`)?.classList.add('hidden'); } });
         st.open = !st.open; host.querySelector('.ms-dd').classList.toggle('hidden', !st.open);
-        if (st.open) host.querySelector('.ms-q')?.focus();
+        if (st.open) { msClamp(host.querySelector('.ms-dd')); host.querySelector('.ms-q')?.focus(); }
       });
       host.querySelector('.ms-dd').addEventListener('click', e => e.stopPropagation());
       host.querySelector('.ms-list').addEventListener('change', e => { const cb = e.target; if (cb.type !== 'checkbox') return; if (st.all) { st.all = false; st.sel = new Set(st.items.map(i => i.v)); } cb.checked ? st.sel.add(cb.value) : st.sel.delete(cb.value); if (st.sel.size === st.items.length) { st.all = true; st.sel.clear(); } fire(); });
