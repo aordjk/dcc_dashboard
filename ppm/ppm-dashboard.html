@@ -557,7 +557,7 @@
     const msEsc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const msT = (en, th) => (((typeof currentLang !== 'undefined' && currentLang === 'th') || (typeof CURRENT_LANG !== 'undefined' && CURRENT_LANG === 'TH')) ? th : en);
     function msInit(id, onChange, opts = {}) {
-      if (!DCC_MS[id]) DCC_MS[id] = { sel: new Set(), all: true, items: [], open: false, q: '', key: '', onChange, search: !!opts.search, allLbl: 'All', unit: opts.unit || '' };
+      if (!DCC_MS[id]) DCC_MS[id] = { sel: new Set(), all: true, items: [], open: false, q: '', key: '', onChange, search: !!opts.search, single: !!opts.single, allLbl: 'All', unit: opts.unit || '' };
       return DCC_MS[id];
     }
     // items: [{v, l, g?}] ; returns predicate(value) -> bool
@@ -572,7 +572,7 @@
       const host = document.getElementById(id);
       if (host && (st.key !== key || !host.querySelector('.ms-btn'))) { st.key = key; msBuild(id); }
       else msSync(id);
-      if (!st.all && st.sel.size && st.sel.size === vals.size) st.all = true;
+      if (!st.all && !st.single && st.sel.size && st.sel.size === vals.size) st.all = true;
       const all = st.all, sel = st.sel;
       return v => all || sel.has(v);
     }
@@ -591,7 +591,7 @@
       const st = DCC_MS[id]; if (!st) return;
       st.q = '';
       if (!arr || !arr.length) { st.all = true; st.sel.clear(); }
-      else { st.all = false; st.sel = new Set(arr.filter(v => st.items.some(i => i.v === v))); if (!st.sel.size) st.all = true; else if (st.sel.size === st.items.length) { st.all = true; st.sel.clear(); } }
+      else { st.all = false; st.sel = new Set(arr.filter(v => st.items.some(i => i.v === v))); if (!st.sel.size) st.all = true; else if (!st.single && st.sel.size === st.items.length) { st.all = true; st.sel.clear(); } }
       msSync(id); if (!silent) st.onChange && st.onChange();
     }
     function msActive(id) { const st = DCC_MS[id]; return !!(st && !st.all); }
@@ -632,7 +632,7 @@
         if (st.open) { msClamp(host.querySelector('.ms-dd')); host.querySelector('.ms-q')?.focus(); }
       });
       host.querySelector('.ms-dd').addEventListener('click', e => e.stopPropagation());
-      host.querySelector('.ms-list').addEventListener('change', e => { const cb = e.target; if (cb.type !== 'checkbox') return; if (st.all) { st.all = false; st.sel = new Set(st.items.map(i => i.v)); } cb.checked ? st.sel.add(cb.value) : st.sel.delete(cb.value); if (st.sel.size === st.items.length) { st.all = true; st.sel.clear(); } fire(); });
+      host.querySelector('.ms-list').addEventListener('change', e => { const cb = e.target; if (cb.type !== 'checkbox') return; if (st.single) { if (cb.checked) { st.all = false; st.sel = new Set([cb.value]); } else { st.all = true; st.sel.clear(); } st.open = false; host.querySelector('.ms-dd').classList.add('hidden'); fire(); return; } if (st.all) { st.all = false; st.sel = new Set(st.items.map(i => i.v)); } cb.checked ? st.sel.add(cb.value) : st.sel.delete(cb.value); if (st.sel.size === st.items.length) { st.all = true; st.sel.clear(); } fire(); });
       host.querySelector('.ms-list').addEventListener('click', e => {
         const g = e.target.closest('.ms-group'); if (!g) return;
         const opts = [...host.querySelectorAll(`.ms-opt[data-g="${CSS.escape(g.dataset.g)}"]`)].filter(o => o.style.display !== 'none');
@@ -646,6 +646,7 @@
       host.querySelector('.ms-clr').addEventListener('click', () => { st.all = false; st.sel.clear(); fire(); });
       const q = host.querySelector('.ms-q');
       if (q) { q.addEventListener('input', () => { st.q = q.value; msFilterList(id); }); q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); host.querySelector('.ms-all').click(); } }); }
+      if (st.single) { const a = host.querySelector('.ms-all'); if (a) a.style.display = 'none'; }
       msFilterList(id); msSync(id);
     }
     function msFilterList(id) {
@@ -657,7 +658,7 @@
     }
     function msSync(id) {
       const st = DCC_MS[id], host = document.getElementById(id); if (!st || !host) return;
-      host.querySelectorAll('.ms-opt input').forEach(cb => { cb.checked = st.all || st.sel.has(cb.value); });
+      host.querySelectorAll('.ms-opt input').forEach(cb => { cb.checked = st.single ? (!st.all && st.sel.has(cb.value)) : (st.all || st.sel.has(cb.value)); });
       const l = host.querySelector('.ms-lbl'); if (l) { l.textContent = msLabel(st); l.title = msLabel(st); }
       const b = host.querySelector('.ms-btn'); if (b) b.classList.toggle('border-indigo-500', !st.all);
       const strip = host.closest('.dcc-filter-strip'); if (strip) strip.dispatchEvent(new Event('change', { bubbles: false }));
@@ -3010,7 +3011,7 @@ function dccExecPanel(hostId, o) {
         sel.classList.add('hidden'); sel.value = 'All';
         const host = document.createElement('div'); host.id = ppmMsId(kind); host.className = 'w-full';
         sel.insertAdjacentElement('afterend', host);
-        msInit(host.id, () => { if (kind === 'Team') ppmSyncTeams(); updateDashboard(); }, { search: ['Team', 'Category', 'Component'].includes(kind) });
+        msInit(host.id, () => { if (kind === 'Team') ppmSyncTeams(); updateDashboard(); }, { search: ['Team', 'Category', 'Component', 'Day'].includes(kind), single: kind === 'Day' });
       });
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ppmMountMs); else ppmMountMs();
