@@ -1782,6 +1782,16 @@
                     </select>
                 </div>
 
+                <!-- Dashboard Type: sets the time unit of the trend charts and surge drivers -->
+                <div class="flex flex-col min-w-[100px] max-w-[130px] flex-1">
+                    <label class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate" data-i18n="lbl_dash_type">Dashboard Type</label>
+                    <select id="dashType" onchange="onDashTypeChange(this.value)" class="w-full bg-slate-950 border border-indigo-500/60 text-slate-200 text-xs rounded-lg px-2 py-1 focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                        <option value="monthly" data-i18n="dt_monthly">Monthly</option>
+                        <option value="weekly" data-i18n="dt_weekly">Weekly</option>
+                        <option value="daily" data-i18n="dt_daily">Daily</option>
+                    </select>
+                </div>
+
                 <!-- Month -->
                 <div class="flex flex-col min-w-[85px] max-w-[110px] flex-1">
                     <label class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate" data-i18n="lbl_month">Month</label>
@@ -3205,6 +3215,7 @@
                 badge_critical_hotspots: "CRITICAL HOTSPOTS",
                 chart_trend_title: "Monthly Incident Trend & False Alarms",
                 click_to_filter: "(Click point to filter month)",
+        lbl_dash_type: "Dashboard Type", dt_monthly: "Monthly", dt_weekly: "Weekly", dt_daily: "Daily",
                 click_slice_filter: "(Click slice to filter)",
                 click_bar_filter: "(Click bar to filter)",
                 click_bar_raw: "(Click bar to filter · name for raw data)",
@@ -3320,6 +3331,7 @@
                 badge_critical_hotspots: "จุดวิกฤตซ้ำซาก",
                 chart_trend_title: "แนวโน้มอุบัติการณ์รายเดือนและเคส False Alarm",
                 click_to_filter: "(คลิกจุดกราฟเพื่อกรองเดือน)",
+                lbl_dash_type: "ประเภท Dashboard", dt_monthly: "รายเดือน", dt_weekly: "รายสัปดาห์", dt_daily: "รายวัน",
                 click_slice_filter: "(คลิกเสี้ยวเพื่อกรอง)",
                 click_bar_filter: "(คลิกแท่งเพื่อกรอง)",
                 click_bar_raw: "(คลิกแท่งเพื่อกรอง · คลิกชื่อเพื่อดูข้อมูลดิบ)",
@@ -3594,7 +3606,7 @@
         }
 
         function getCurrentFilterStateKey() {
-            const m = document.getElementById('filterMonth')?.value || 'ALL';
+            const m = (document.getElementById('filterMonth')?.value || 'ALL') + (typeof DASH_TYPE !== 'undefined' && DASH_TYPE !== 'monthly' ? '#' + DASH_TYPE : '');
             const c = catIsAll() ? 'ALL' : Array.from(SELECTED_CATS).sort().join('|');
             const p = document.getElementById('filterPriority')?.value || 'ALL';
             const z = (ALL_ZONES.length && SELECTED_ZONES.size > 0 && SELECTED_ZONES.size < ALL_ZONES.length) ? Array.from(SELECTED_ZONES).sort().join('|') : 'ALL';
@@ -5543,6 +5555,7 @@ function dccExecPanel(hostId, o) {
             const monthMap = {};
             const eventCounts = {};
             const locCounts = {};
+            const periodLabels = {};
             const pendingCounts = {};
             const faEventCounts = {};
 
@@ -5553,7 +5566,7 @@ function dccExecPanel(hostId, o) {
                 }
                 if (r.compSLA) compCount++;
                 if (r.respSLA) respCount++;
-                monthMap[r.month] = (monthMap[r.month] || 0) + 1;
+                { const q = dccPeriodOf(r); monthMap[q.key] = (monthMap[q.key] || 0) + 1; periodLabels[q.key] = q.label; }
                 eventCounts[r.eventType] = (eventCounts[r.eventType] || 0) + 1;
                 locCounts[r.loc] = (locCounts[r.loc] || 0) + 1;
 
@@ -5569,14 +5582,15 @@ function dccExecPanel(hostId, o) {
             const compPct = total > 0 ? ((compCount / total) * 100).toFixed(1) : 0;
 
             const sortedMonths = Object.entries(monthMap).sort((a,b) => b[1] - a[1]);
-            const peakMonth1 = sortedMonths[0] ? sortedMonths[0][0] : 'Jun';
+            const peakKey1 = sortedMonths[0] ? sortedMonths[0][0] : '';
+            const peakMonth1 = sortedMonths[0] ? (periodLabels[peakKey1] || peakKey1) : '-';
             const peakMonth1Count = sortedMonths[0] ? sortedMonths[0][1].toLocaleString() : '0';
-            const peakMonth2 = sortedMonths[1] ? sortedMonths[1][0] : 'Jul';
+            const peakMonth2 = sortedMonths[1] ? (periodLabels[sortedMonths[1][0]] || sortedMonths[1][0]) : '-';
             const peakMonth2Count = sortedMonths[1] ? sortedMonths[1][1].toLocaleString() : '0';
 
             const peak1Events = {};
             let peak1FA = 0, peak1Total = 0;
-            FILTERED_DATA.filter(r => r.month === peakMonth1).forEach(r => {
+            FILTERED_DATA.filter(r => dccPeriodOf(r).key === peakKey1).forEach(r => {
                 peak1Total++;
                 if (r.isFA) peak1FA++;
                 peak1Events[r.eventType] = (peak1Events[r.eventType] || 0) + 1;
@@ -5659,7 +5673,7 @@ function dccExecPanel(hostId, o) {
 
             if (CURRENT_LANG === 'TH') {
                 document.getElementById('dynInsightVolume').innerHTML = `
-                    ขอบเขตข้อมูล <strong class="text-indigo-400 font-bold">${CURRENT_PROJECT_NAME}</strong> บันทึกรวม <strong class="text-indigo-400 font-bold">${total.toLocaleString()} เคส</strong> จุดพุ่งสูงเกิดในเดือน <strong class="text-indigo-300 font-bold">${peakMonth1} (${peakMonth1Count})</strong> และ <strong class="text-indigo-300 font-bold">${peakMonth2} (${peakMonth2Count})</strong> เคสที่ดันยอดพุ่งสูงสุดคือ <strong class="text-indigo-400 font-bold">${surgeEventName} (${surgeEventCount} เคส)</strong> เกิดจากการทดสอบระบบอาคารและบำรุงรักษา ซึ่งเป็น False Alarm ถึง <strong class="text-indigo-300 font-bold">${surgeFAPct}%</strong>
+                    ขอบเขตข้อมูล <strong class="text-indigo-400 font-bold">${CURRENT_PROJECT_NAME}</strong> บันทึกรวม <strong class="text-indigo-400 font-bold">${total.toLocaleString()} เคส</strong> จุดพุ่งสูงเกิดใน${dccDashTypeWord()} <strong class="text-indigo-300 font-bold">${peakMonth1} (${peakMonth1Count})</strong> และ <strong class="text-indigo-300 font-bold">${peakMonth2} (${peakMonth2Count})</strong> เคสที่ดันยอดพุ่งสูงสุดคือ <strong class="text-indigo-400 font-bold">${surgeEventName} (${surgeEventCount} เคส)</strong> เกิดจากการทดสอบระบบอาคารและบำรุงรักษา ซึ่งเป็น False Alarm ถึง <strong class="text-indigo-300 font-bold">${surgeFAPct}%</strong>
                 `;
                 document.getElementById('dynInsightFA').innerHTML = `
                     ตรวจพบ False Alarm รวม <strong class="text-amber-400 font-bold">${faCount.toLocaleString()} ครั้ง (${faPct}%)</strong> เกิดจาก 3 เหตุการณ์หลัก: 
@@ -5816,9 +5830,42 @@ function dccExecPanel(hostId, o) {
             try { renderTop10Locations(); } catch (e) { console.warn('renderTop10Locations error:', e); }
         }
 
+        // ---- Dashboard Type (Daily / Weekly / Monthly): time unit of the trend charts and the surge drivers ----
+        let DASH_TYPE = 'monthly';
+        function onDashTypeChange(v) {
+            DASH_TYPE = ['daily', 'weekly', 'monthly'].includes(v) ? v : 'monthly';
+            runFilterPipeline();
+        }
+        // key = grouping value, sort = ordering value, label = text on the axis, filterId/filterVal = what a click filters
+        function dccPeriodOf(r) {
+            if (DASH_TYPE === 'daily') {
+                const d = r.day || '';
+                const lbl = d ? `${d.slice(8, 10)} ${DCCR_MON[parseInt(d.slice(5, 7), 10) - 1] || ''}` : '';
+                return { key: d, sort: d, label: lbl, filterId: 'filterDay' };
+            }
+            if (DASH_TYPE === 'weekly') return { key: r.week || '', sort: r.week || '', label: r.weekLabel || r.week || '', filterId: 'filterWeek' };
+            const mi = DCCR_MON.indexOf(r.month);
+            return { key: r.month, sort: `${r.year || ''}-${String(mi < 0 ? 12 : mi).padStart(2, '0')}`, label: r.month, filterId: 'filterMonth' };
+        }
+        // Periods of the loaded data (all months, or only the picked month when the Month filter is set) in time order
+        function dccPeriods() {
+            const mVal = document.getElementById('filterMonth')?.value || 'ALL', yVal = document.getElementById('filterYear')?.value || 'ALL';
+            const m = new Map();
+            RAW_DATA.forEach(r => {
+                if (DASH_TYPE !== 'monthly') { if (mVal !== 'ALL' && r.month !== mVal) return; if (yVal !== 'ALL' && r.year !== yVal) return; }
+                const q = dccPeriodOf(r); if (q.key && !m.has(q.key)) m.set(q.key, q);
+            });
+            return [...m.values()].sort((a, b) => a.sort.localeCompare(b.sort));
+        }
+        function dccDashTypeWord() {
+            const th = CURRENT_LANG === 'TH';
+            return { monthly: th ? 'เดือน' : 'month', weekly: th ? 'สัปดาห์' : 'week', daily: th ? 'วัน' : 'day' }[DASH_TYPE];
+        }
+
         function renderMonthlyTrends() {
-            const monthOrder = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-            const availableMonths = [...new Set(RAW_DATA.map(r => r.month))].sort((a,b) => monthOrder.indexOf(a) - monthOrder.indexOf(b));
+            const periods = dccPeriods();
+            const availableMonths = periods.map(q => q.key);
+            const periodFilterId = dccPeriodOf(RAW_DATA[0] || {}).filterId;
 
             const mTotal = {};
             const mFA = {};
@@ -5830,15 +5877,18 @@ function dccExecPanel(hostId, o) {
             });
 
             FILTERED_DATA.forEach(r => {
-                if (mTotal[r.month] !== undefined) {
-                    mTotal[r.month]++;
-                    if (r.isFA) mFA[r.month]++;
-                    if (r.compSLA) mComp[r.month]++;
-                    if (r.respSLA) mResp[r.month]++;
+                const k = dccPeriodOf(r).key;
+                if (mTotal[k] !== undefined) {
+                    mTotal[k]++;
+                    if (r.isFA) mFA[k]++;
+                    if (r.compSLA) mComp[k]++;
+                    if (r.respSLA) mResp[k]++;
                 }
             });
 
             const labels = availableMonths;
+            const axisLabels = periods.map(q => q.label);
+            window.__dccTrendKeys = labels;
             const dataTotal = labels.map(m => mTotal[m]);
             const dataFA = labels.map(m => mFA[m]);
             const compRates = labels.map(m => mTotal[m] > 0 ? parseFloat(((mComp[m] / mTotal[m]) * 100).toFixed(1)) : 0);
@@ -5850,7 +5900,7 @@ function dccExecPanel(hostId, o) {
             trendChart = new Chart(document.getElementById('trendChart').getContext('2d'), {
                 type: 'line',
                 data: {
-                    labels: labels,
+                    labels: axisLabels,
                     datasets: [
                         {
                             label: (CURRENT_LANG === 'TH') ? 'เหตุการณ์ทั้งหมด' : 'Total Incidents',
@@ -5893,7 +5943,7 @@ function dccExecPanel(hostId, o) {
                     responsive: true,
                     maintainAspectRatio: false,
                     onClick: (e, els) => {
-                        if (els.length > 0) { const v = labels[els[0].index]; DCC_DRILL.click('month:' + v, () => toggleFilterValue('filterMonth', v)); }
+                        if (els.length > 0) { const v = labels[els[0].index]; DCC_DRILL.click(periodFilterId + ':' + v, () => toggleFilterValue(periodFilterId, v)); }
                     },
                     scales: {
                         x: { grid: { color: theme.gridColor }, ticks: { color: theme.tickColor } },
@@ -5907,7 +5957,7 @@ function dccExecPanel(hostId, o) {
             slaTrendChart = new Chart(document.getElementById('slaTrendChart').getContext('2d'), {
                 type: 'line',
                 data: {
-                    labels: labels,
+                    labels: axisLabels,
                     datasets: [
                         {
                             label: 'Completion SLA %',
@@ -5967,7 +6017,7 @@ function dccExecPanel(hostId, o) {
                     responsive: true,
                     maintainAspectRatio: false,
                     onClick: (e, els) => {
-                        if (els.length > 0) { const v = labels[els[0].index]; DCC_DRILL.click('month:' + v, () => toggleFilterValue('filterMonth', v)); }
+                        if (els.length > 0) { const v = labels[els[0].index]; DCC_DRILL.click(periodFilterId + ':' + v, () => toggleFilterValue(periodFilterId, v)); }
                     },
                     scales: {
                         x: { grid: { color: theme.gridColor }, ticks: { color: theme.tickColor } },
@@ -5990,9 +6040,9 @@ function dccExecPanel(hostId, o) {
 
         function renderFindingsTrend() {
             const monthOrder = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-            const months = [...new Set(RAW_DATA.map(r => r.month))].sort((a, b) => monthOrder.indexOf(a) - monthOrder.indexOf(b));
+            const per = dccPeriods(), months = per.map(q => q.key);
             const th = CURRENT_LANG === 'TH', theme = getChartThemeColors();
-            const rows = months.map(m => FILTERED_DATA.filter(r => r.month === m && typeof r.hasFind === 'boolean'));
+            const rows = months.map(m => FILTERED_DATA.filter(r => dccPeriodOf(r).key === m && typeof r.hasFind === 'boolean'));
             const counts = rows.map(x => x.filter(r => r.hasFind).length);
             const rates = rows.map((x, i) => x.length ? +(counts[i] / x.length * 100).toFixed(1) : null);
             const missing = FILTERED_DATA.filter(r => typeof r.hasFind !== 'boolean').length;
@@ -13281,8 +13331,11 @@ function dccExecPanel(hostId, o) {
                 const D = FILTERED_DATA, n = D.length;
 
                 // Volume
-                const months = MO.filter(m => D.some(r => r.month === m));
-                const mc = months.map(m => D.filter(r => r.month === m).length);
+                // Periods follow the Dashboard Type (daily / weekly / monthly)
+                const pmap = new Map(); D.forEach(r => { const q = dccPeriodOf(r); if (!q.key) return; if (!pmap.has(q.key)) pmap.set(q.key, { q, c: 0 }); pmap.get(q.key).c++; });
+                const plist = [...pmap.values()].sort((a, b) => a.q.sort.localeCompare(b.q.sort));
+                const months = plist.map(x => x.q.label);
+                const mc = plist.map(x => x.c);
                 const lm = months[months.length - 1], pm = months[months.length - 2];
                 const lc = mc[mc.length - 1] || 0, pc = mc[mc.length - 2] || 0, tr = pm ? (lc - pc) / (pc || 1) * 100 : null;
                 const ev = cnt(D, r => r.eventType), top3 = ev.slice(0, 3), top3s = pct(top3.reduce((a, x) => a + x[1], 0), n);
