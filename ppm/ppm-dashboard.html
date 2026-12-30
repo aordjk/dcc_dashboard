@@ -1197,10 +1197,11 @@
       console.info('[PPM] detected columns:', PCOLS);
 
       rows.forEach(r => {
-        const cDate = (PCOLS.tstart ? ppmParseCreated(r[PCOLS.tstart]) : null) || (PCOLS.start ? ppmParseCreated(r[PCOLS.start]) : null) || (PCOLS.created ? ppmParseCreated(r[PCOLS.created]) : null);
+        // Performance is dated by Actual Start Date; only when a task has none do we fall back to Target Start, then Created On
+        const cDate = (PCOLS.start ? ppmParseCreated(r[PCOLS.start]) : null) || (PCOLS.tstart ? ppmParseCreated(r[PCOLS.tstart]) : null) || (PCOLS.created ? ppmParseCreated(r[PCOLS.created]) : null);
         const pDate = cDate || (PCOLS.date ? ppmParseDate(r[PCOLS.date]) : null);
         const T = ppmTimeFields(pDate);
-        // month always comes from Created On (DD/MM/YYYY) when that column exists; else the Month column / schedule date
+        // month comes from Actual Start Date (DD/MM/YYYY) when present (else Target Start / Created On); else the Month column / schedule date
         const m = cDate ? PPM_MON3[cDate.getMonth()] : ((r['Month'] || '').trim() || (pDate ? PPM_MON3[pDate.getMonth()] : 'N/A'));
         const comp = String((PCOLS.site && r[PCOLS.site]) || r['Component'] || 'CI').trim() || 'CI';
         const team = String((PCOLS.provider && r[PCOLS.provider]) || r['Team'] || (!PCOLS.provider && ppmDeriveProvider(r, PCOLS)) || 'Unassigned').trim() || 'Unassigned';
@@ -2447,19 +2448,11 @@
       try {
         const months = AVAILABLE_MONTHS.filter(m => ppmIn('Month', m));
         const rows = AGGREGATED_CUBE.filter(r => ppmRowMatch(r, true) && months.includes(r[0]));
-        const provTotals = new Map(); rows.forEach(r => provTotals.set(r[1], (provTotals.get(r[1]) || 0) + r[6]));
-        const provs = [...provTotals.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
-        const keep = provs.slice(0, 6), other = provs.length > 6;
-        const ds = keep.map((p, i) => ({ label: p, data: months.map(m => rows.filter(r => r[0] === m && r[1] === p).reduce((s, r) => s + r[6], 0)), backgroundColor: PPM_PROVIDER_COLORS[i], borderRadius: 4 }));
-        if (other) ds.push({ label: currentLang === 'th' ? 'อื่นๆ' : 'Others', data: months.map(m => rows.filter(r => r[0] === m && !keep.includes(r[1])).reduce((s, r) => s + r[6], 0)), backgroundColor: PPM_PROVIDER_COLORS[6], borderRadius: 4 });
-        {
-          const totals = months.map((m, i) => ds.reduce((t, d) => t + (d.data[i] || 0), 0));
-          const thr = Math.max(...totals, 1) * 0.06;
-          ds.forEach(d => { d.datalabels = { color: '#fff', font: { weight: 'bold', size: 10 }, display: c => (c.dataset.data[c.dataIndex] || 0) >= thr, formatter: v => v.toLocaleString() }; });
-          ds.push({ type: 'line', label: 'Total', data: totals, showLine: false, pointRadius: 0, pointHoverRadius: 0, borderWidth: 0, order: -1,
-            datalabels: { color: () => ppmTheme === 'light' ? '#0f172a' : '#e2e8f0', anchor: 'end', align: 'top', offset: 2, clamp: true, font: { weight: 'bold', size: 11 }, formatter: v => v ? v.toLocaleString() : '', display: c => c.dataset.data[c.dataIndex] > 0 } });
-        }
-        if (monthlyChart) { monthlyChart.data.labels = months; monthlyChart.data.datasets = ds; monthlyChart.options.plugins.legend.position = 'bottom'; monthlyChart.options.plugins.legend.labels = Object.assign({}, monthlyChart.options.plugins.legend.labels, { boxWidth: 12, boxHeight: 12, padding: 12, filter: it => it.text !== 'Total' }); monthlyChart.options.plugins.tooltip = Object.assign({}, monthlyChart.options.plugins.tooltip, { filter: it => it.dataset.label !== 'Total' }); monthlyChart.options.layout = { padding: { top: 18 } }; monthlyChart.update(); }
+        const totals = months.map(m => rows.filter(r => r[0] === m).reduce((t, r) => t + r[6], 0));
+        // Monthly Workload Volume: one series "Total" = every case inside the current filters
+        const ds = [{ label: 'Total', data: totals, backgroundColor: '#06b6d4', borderRadius: 4,
+          datalabels: { color: () => ppmTheme === 'light' ? '#0f172a' : '#e2e8f0', anchor: 'end', align: 'top', offset: 2, clamp: true, font: { weight: 'bold', size: 11 }, formatter: v => v ? v.toLocaleString() : '', display: c => c.dataset.data[c.dataIndex] > 0 } }];
+        if (monthlyChart) { monthlyChart.data.labels = months; monthlyChart.data.datasets = ds; monthlyChart.options.plugins.legend.position = 'bottom'; monthlyChart.options.plugins.legend.labels = Object.assign({}, monthlyChart.options.plugins.legend.labels, { boxWidth: 12, boxHeight: 12, padding: 12 }); monthlyChart.options.plugins.tooltip = Object.assign({}, monthlyChart.options.plugins.tooltip, {}); monthlyChart.options.layout = { padding: { top: 18 } }; monthlyChart.update(); }
         if (slaTrendChart) {
           const comp = months.map(m => { const a = ppmAgg(rows.filter(r => r[0] === m)); return a.sla === null ? null : +a.sla.toFixed(1); });
           slaTrendChart.data.labels = months;

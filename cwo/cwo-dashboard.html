@@ -202,6 +202,7 @@
   <div id="cwoDashStrip" class="dcc-filter-strip hidden sticky z-40 px-3 sm:px-6 lg:px-8 pt-3 pb-2.5 border-b border-slate-800 bg-[#0b1120]/95 backdrop-blur">
       <div class="flex flex-wrap items-end gap-2 sm:gap-2.5">
         <div class="dcc-mtitle flex items-center gap-1.5 pr-2 border-r border-slate-800 shrink-0 self-end pb-1"><span class="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1"><i class="fa-solid fa-sliders text-indigo-400"></i><span id="cwoLblFilters" class="dcc-mlabel">Filters</span></span></div>
+        <div class="flex flex-col min-w-[95px] max-w-[120px] flex-1"><label id="lblFType" class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">Dashboard Type</label><select id="cwoDashType" onchange="cwoOnTypeChange(this.value)" class="w-full bg-slate-950 border border-slate-700 text-slate-200 text-xs rounded-lg px-2 py-1 focus:ring-1 focus:ring-indigo-500 focus:outline-none"><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="daily">Daily</option></select></div>
         <div class="flex flex-col min-w-[72px] max-w-[95px] flex-1"><label id="lblFYear" class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">Year</label><div id="filterYear" class="relative"></div></div>
         <div class="flex flex-col min-w-[85px] max-w-[115px] flex-1"><label id="lblFMonth" class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">Month</label><div id="filterMonth" class="relative"></div></div>
         <div class="flex flex-col min-w-[120px] max-w-[175px] flex-1"><label id="lblFWeek" class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">Week (Sun - Sat)</label><div id="filterWeek" class="relative"></div></div>
@@ -244,6 +245,7 @@
   <div id="cwoCmpStrip" class="dcc-filter-strip hidden sticky z-40 px-3 sm:px-6 lg:px-8 pt-3 pb-2.5 border-b border-slate-800 bg-[#0b1120]/95 backdrop-blur">
       <div class="flex flex-wrap items-end gap-2 sm:gap-2.5">
         <div class="dcc-mtitle flex items-center gap-1.5 pr-2 border-r border-slate-800 shrink-0 self-end pb-1"><span class="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1"><i class="fa-solid fa-sliders text-indigo-400"></i><span id="cmpLblCompare" class="dcc-mlabel">Compare</span></span></div>
+        <div class="flex flex-col min-w-[95px] max-w-[120px] flex-1"><label id="cmpLblBy" class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">Dashboard Type</label><select id="cmpBy" onchange="cwoOnTypeChange(this.value)" class="w-full bg-slate-950 border border-slate-700 text-slate-200 text-xs rounded-lg px-2 py-1 focus:ring-1 focus:ring-indigo-500 focus:outline-none"><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="daily">Daily</option></select></div>
         <div class="flex flex-col min-w-[72px] max-w-[90px] flex-1"><label id="cmpLblYear" class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">Year</label><div id="cmpYear" class="w-full"></div></div>
         <div class="flex flex-col min-w-[85px] max-w-[115px] flex-1"><label id="cmpLblMonth" class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">Month</label><div id="cmpMonth" class="w-full"></div></div>
         <div class="flex flex-col min-w-[110px] max-w-[175px] flex-1"><label id="cmpLblWeek" class="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">Week</label><div id="cmpWeek" class="w-full"></div></div>
@@ -1098,7 +1100,7 @@
     }
 
     function populateDropdowns() {
-      if (!DCC_MS.filterMonth) msInit('filterMonth', applyFilters);
+      if (!DCC_MS.filterMonth) msInit('filterMonth', cwoOnTimeChange);
       msSetItems('filterMonth', META.months.map(m => ({ v: m, l: m })), I18N[currentLang].month === 'Month' ? 'All Months' : 'ทุกเดือน (All Months)');
 
       const selP = document.getElementById('filterPriority');
@@ -1245,15 +1247,75 @@
       visible: () => (window.CWO_MODE || 'dashboard') === 'dashboard',
       get: () => ({ n: records.length, sel: [...document.querySelectorAll('select[id^="filter"]')].map(e => [e.id, e.value]),
         ms: Object.entries(DCC_MS).filter(([id]) => /^filter/.test(id)).map(([id, st]) => [id, st.all, [...st.sel].sort()]),
-        cats: [...selectedCategories].sort(), stages: [...selectedStages].sort(), q: document.getElementById('tableSearch').value, src: cwoSourceSel }),
+        cats: [...selectedCategories].sort(), stages: [...selectedStages].sort(), q: document.getElementById('tableSearch').value, src: cwoSourceSel, dt: [window.CWO_DASH_TYPE, window.CWO_TYPE_MANUAL] }),
       set: s => {
         s.sel.forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
         selectedCategories = [...s.cats]; selectedStages = [...s.stages]; cwoSourceSel = s.src;
         document.getElementById('tableSearch').value = s.q;
         s.ms.forEach(([id, all, sel]) => { const st = DCC_MS[id]; if (st) { st.all = all; st.sel = new Set(sel); msSync(id); } });
+        if (s.dt) { window.CWO_DASH_TYPE = s.dt[0]; window.CWO_TYPE_MANUAL = s.dt[1]; }
         buildCategoryCheckboxes(); buildStageCheckboxes(); applyFilters();
       }
     });
+
+
+    // ---------------- Dashboard Type (Monthly / Weekly / Daily) ----------------
+    // The trend follows the largest time unit selected in the filters (Month > Week > Day; nothing = Monthly) unless the user picks a type by hand.
+    window.CWO_DASH_TYPE = 'monthly'; window.CWO_TYPE_MANUAL = false;
+    const CWO_MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const cwoDayLabel = k => { const [y, m, d] = String(k).split('-').map(Number); return `${String(d).padStart(2, '0')} ${CWO_MON3[m - 1] || ''}`; };
+    function cwoAutoType() {
+      window.CWO_DASH_TYPE = msValues('filterMonth').length ? 'monthly' : msValues('filterWeek').length ? 'weekly' : msValues('filterDay').length ? 'daily' : 'monthly';
+      window.CWO_TYPE_MANUAL = false;
+    }
+    function cwoOnTimeChange() { cwoAutoType(); applyFilters(); }
+    function cwoSyncTypeUI() {
+      const th = currentLang === 'th';
+      const names = { monthly: th ? 'รายเดือน' : 'Monthly', weekly: th ? 'รายสัปดาห์' : 'Weekly', daily: th ? 'รายวัน' : 'Daily' };
+      ['cwoDashType', 'cmpBy'].forEach(id => {
+        const el = document.getElementById(id); if (!el) return;
+        [...el.options].forEach(o => { o.textContent = names[o.value] || o.value; });
+        el.value = window.CWO_DASH_TYPE;
+      });
+      ['lblFType', 'cmpLblBy'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = th ? 'ประเภท Dashboard' : 'Dashboard Type'; });
+    }
+    function cwoOnTypeChange(v) {
+      window.CWO_DASH_TYPE = v; window.CWO_TYPE_MANUAL = true; cwoSyncTypeUI();
+      if (window.CWO_MODE === 'compare') renderCwoCompare(); else applyFilters();
+    }
+    function cwoPeriodKey(r) { const t = window.CWO_DASH_TYPE; return t === 'weekly' ? (r.wk || '') : t === 'daily' ? (r.day || '') : (r.m || ''); }
+    function cwoPeriods() {
+      const t = window.CWO_DASH_TYPE || 'monthly';
+      if (t === 'monthly') return META.months.map(m => ({ key: m, label: m }));
+      const yA = msValues('filterYear'), mA = msValues('filterMonth'), wA = msValues('filterWeek'), dA = msValues('filterDay');
+      const m = new Map();
+      records.forEach(r => {
+        if ((yA.length && !yA.includes(r.yr)) || (mA.length && !mA.includes(r.m)) || (wA.length && !wA.includes(r.wk)) || (dA.length && !dA.includes(r.day))) return;
+        const k = cwoPeriodKey(r); if (!k || m.has(k)) return;
+        m.set(k, { key: k, label: t === 'weekly' ? (r.wkLabel || k) : cwoDayLabel(k) });
+      });
+      return [...m.values()].sort((a, b) => a.key < b.key ? -1 : 1);
+    }
+    // periods that actually hold work orders in `list` (used by the briefing "latest vs previous")
+    function cwoPeriodGroups(list) {
+      const t = window.CWO_DASH_TYPE || 'monthly', m = new Map();
+      list.forEach(r => { const k = cwoPeriodKey(r); if (!k) return; if (!m.has(k)) m.set(k, { key: k, label: t === 'weekly' ? (r.wkLabel || k) : t === 'daily' ? cwoDayLabel(k) : k, count: 0 }); m.get(k).count++; });
+      const arr = [...m.values()];
+      return t === 'monthly' ? arr.sort((a, b) => META.months.indexOf(a.key) - META.months.indexOf(b.key)) : arr.sort((a, b) => a.key < b.key ? -1 : 1);
+    }
+    function cwoClickPeriod(idx) {
+      const k = (window.__cwoKeys || [])[idx]; if (!k) return;
+      const t = window.CWO_DASH_TYPE;
+      if (t === 'monthly') return cwoClickMonth(k);
+      const id = t === 'weekly' ? 'filterWeek' : 'filterDay';
+      DCC_DRILL.click(t + ':' + k, () => { const cur = msValues(id); msPick(id, (cur.length === 1 && cur[0] === k) ? [] : [k], true); applyFilters(); });
+    }
+    function cwoThinLabels(charts, many) {
+      charts.forEach(c => c.data.datasets.forEach(d => {
+        if (many && d.__dlo === undefined) { d.__dlo = d.datalabels || null; d.datalabels = Object.assign({}, d.datalabels, { display: false }); }
+        else if (!many && d.__dlo !== undefined) { if (d.__dlo) d.datalabels = d.__dlo; else delete d.datalabels; delete d.__dlo; }
+      }));
+    }
 
     function initCharts() {
       // Action Taken Trend
@@ -1318,8 +1380,7 @@
           },
           onClick: (evt, elements) => {
             if (elements.length > 0) {
-              const clickedMonth = META.months[elements[0].index];
-              cwoClickMonth(clickedMonth);
+              cwoClickPeriod(elements[0].index);
             }
           }
         }
@@ -1615,7 +1676,7 @@
     }
     function cwoClickMonthAt(evt, chart) {
       const p = chart.getElementsAtEventForMode(evt, 'index', { intersect: false }, false);
-      if (p.length) cwoClickMonth(META.months[p[0].index]);
+      if (p.length) cwoClickPeriod(p[0].index);
     }
 
     // Generate unique Filter Key to remember manual customizations
@@ -1679,6 +1740,7 @@
     function resetAllFilters() {
       if (!isDataLoaded) return;
       ['filterMonth', 'filterYear', 'filterWeek', 'filterDay'].forEach(id => { if (DCC_MS[id]) msClear(id, true); });
+      window.CWO_DASH_TYPE = 'monthly'; window.CWO_TYPE_MANUAL = false;
       document.getElementById('filterPriority').value = 'All';
       ['filterRespSla', 'filterResSla'].forEach(id => { document.getElementById(id).value = 'All'; });
       if (DCC_MS.filterComponent) msClear('filterComponent', true);
@@ -1743,15 +1805,18 @@
 
     function updateCharts() {
       if (!isDataLoaded) return;
-      cwoChart.data.labels = META.months;
-      slaChart.data.labels = META.months;
-      cwoChart.data.datasets[0].data = META.months.map(m => filteredRecords.filter(r => r.m === m).length);
-      cwoChart.update();
+      const PER = cwoPeriods(); window.__cwoKeys = PER.map(q => q.key);
+      const byP = new Map(); filteredRecords.forEach(r => { const k = cwoPeriodKey(r); if (!byP.has(k)) byP.set(k, []); byP.get(k).push(r); });
+      const grp = q => byP.get(q.key) || [];
+      const plabels = PER.map(q => q.label);
+      cwoChart.data.labels = plabels;
+      slaChart.data.labels = plabels;
+      cwoChart.data.datasets[0].data = PER.map(q => grp(q).length);
 
       const respData = [];
       const resData = [];
-      META.months.forEach(m => {
-        const sub = filteredRecords.filter(r => r.m === m);
+      PER.forEach(q => {
+        const sub = grp(q);
         if (sub.length === 0) {
           respData.push(0); resData.push(0);
         } else {
@@ -1761,15 +1826,16 @@
         }
       });
       slaChart.data.datasets[0].data = resData;
-      slaChart.data.datasets[1].data = META.months.map(() => 90);
+      slaChart.data.datasets[1].data = PER.map(() => 90);
       slaChart.data.datasets[2].data = respData;
-      slaChart.update();
 
-      const atByMonth = META.months.map(m => filteredRecords.filter(r => r.m === m && typeof r.at === 'boolean'));
-      actionChart.data.labels = META.months;
+      const atByMonth = PER.map(q => grp(q).filter(r => typeof r.at === 'boolean'));
+      actionChart.data.labels = plabels;
       actionChart.data.datasets[0].data = atByMonth.map(x => x.length ? +(x.filter(r => r.at).length / x.length * 100).toFixed(1) : null);
       actionChart.data.datasets[1].data = atByMonth.map(x => x.filter(r => r.at).length);
-      actionChart.update();
+      cwoThinLabels([cwoChart, slaChart, actionChart], plabels.length > 45);
+      cwoChart.update(); slaChart.update(); actionChart.update();
+      cwoSyncTypeUI();
 
       const catCountsMap = {};
       META.categories.forEach(c => { catCountsMap[c] = filteredRecords.filter(r => r.c === c).length; });
@@ -2735,7 +2801,7 @@
       const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       const DOW = th ? ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
       const fill = (id, items, allLbl) => {
-        if (!DCC_MS[id]) msInit(id, applyFilters, id === 'filterDay' ? { single: true, search: true } : {});
+        if (!DCC_MS[id]) msInit(id, cwoOnTimeChange, id === 'filterDay' ? { single: true, search: true } : {});
         msSetItems(id, items.map(([v, l]) => ({ v, l })), allLbl);
         return msValues(id);
       };
@@ -2805,14 +2871,14 @@
 
       // Response SLA
       let r1 = C.respFlag ? parseSlaFlag(row[C.respFlag]) : null;
-      if (r1 === null && C.respDue) {
+      if (r1 === null && !C.respFlag && C.respDue) {
         const due = parseCwoDateTime(row[C.respDue]);
         if (due && ack) r1 = ack <= due ? 1 : 0;
         else if (due && !ack && due < new Date()) r1 = 0;
       }
       // Completion SLA
       let r2 = C.resFlag ? parseSlaFlag(row[C.resFlag]) : null;
-      if (r2 === null && C.resDue) {
+      if (r2 === null && !C.resFlag && C.resDue) {
         const due = parseCwoDateTime(row[C.resDue]);
         if (due && done) r2 = done <= due ? 1 : 0;
         else if (due && !done && due < new Date()) r2 = 0;
@@ -3143,6 +3209,7 @@
         bD.className = 'px-2.5 py-1 rounded transition ' + (cmp ? 'hover:text-white' : 'bg-indigo-600 text-white font-semibold');
         bC.className = 'px-2.5 py-1 rounded transition ' + (cmp ? 'bg-indigo-600 text-white font-semibold' : 'hover:text-white');
       }
+      if (!cmp && !window.CWO_TYPE_MANUAL) cwoAutoType();
       cmpSyncStrips();
       if (!isDataLoaded) return;
       document.getElementById('dashboardMain').classList.toggle('hidden', cmp);
@@ -3167,7 +3234,7 @@
     function resetCwoCompare() {
       ['cmpYear', 'cmpMonth', 'cmpWeek', 'cmpDay', 'cmpCategory', 'cmpPriority', 'cmpComponent', 'cmpType']
         .forEach(id => msClear(id, true));
-      const by = document.getElementById('cmpBy'); if (by) by.value = 'auto';
+      window.CWO_DASH_TYPE = 'monthly'; window.CWO_TYPE_MANUAL = false;
       ['cmpFrom', 'cmpTo'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
       renderCwoCompare();
     }
@@ -3277,7 +3344,7 @@
       if (!isDataLoaded || window.CWO_MODE !== 'compare') return;
       // ---- cascading filters
       if (!DCC_MS.cmpYear) {
-        ['cmpYear', 'cmpMonth', 'cmpWeek', 'cmpDay', 'cmpCategory', 'cmpPriority', 'cmpComponent'].forEach(id => msInit(id, renderCwoCompare));
+        ['cmpYear', 'cmpMonth', 'cmpWeek', 'cmpDay', 'cmpCategory', 'cmpPriority', 'cmpComponent'].forEach(id => msInit(id, () => { window.CWO_TYPE_MANUAL = false; renderCwoCompare(); }));
         msInit('cmpType', renderCwoCompare, { search: true });
       }
       const allL = cmpT('All', 'ทั้งหมด');
@@ -3309,7 +3376,7 @@
       rows.forEach(r => { const k = cmpMonthKey(r); if (!k) return; if (!pmap.has(k)) pmap.set(k, { key: k, label: cmpMonthLabel(k), rows: [] }); pmap.get(k).rows.push(r); });
       // Only one month in scope -> compare week by week instead, so every chart and summary still has data
       // Compare by: Auto (month -> week -> day, whichever has 2+ periods) | Month | Week | Day
-      const byChoice = document.getElementById('cmpBy')?.value || 'auto';
+      const byChoice = window.CWO_TYPE_MANUAL ? ({ monthly: 'month', weekly: 'week', daily: 'day' })[window.CWO_DASH_TYPE] : (msValues('cmpMonth').length ? 'auto' : msValues('cmpWeek').length ? 'week' : 'auto');
       const dayLabel = d => { const [y, m, dd] = d.split('-').map(Number); return `${String(dd).padStart(2, '0')} ${CMP_MON[m - 1]} ${y}`; };
       const PERIOD_DEF = {
         month: { key: cmpMonthKey, label: (k) => cmpMonthLabel(k), max: 12 },
@@ -3537,8 +3604,7 @@
           ? cmpT('Latest week vs previous week · deep-dive with recommended actions', 'สัปดาห์ล่าสุดเทียบสัปดาห์ก่อนหน้า · วิเคราะห์เชิงลึกพร้อมแนวทาง')
           : cmpT(`Latest day vs previous day (last ${periodMax} days) · deep-dive with recommended actions`, `วันล่าสุดเทียบวันก่อนหน้า (${periodMax} วันล่าสุด) · วิเคราะห์เชิงลึกพร้อมแนวทาง`);
       }
-      const bySel = document.getElementById('cmpBy');
-      if (bySel) { const o = bySel.options[0]; o.textContent = byChoice === 'auto' ? `${cmpT('Auto', 'อัตโนมัติ')} (${({ month: cmpT('Month', 'เดือน'), week: cmpT('Week', 'สัปดาห์'), day: cmpT('Day', 'วัน') })[periodBy]})` : cmpT('Auto', 'อัตโนมัติ'); [['month', 'Month', 'เดือน'], ['week', 'Week', 'สัปดาห์'], ['day', 'Day', 'วัน']].forEach(([v, en, th], i) => { bySel.options[i + 1].textContent = cmpT(en, th); }); }
+      window.CWO_DASH_TYPE = ({ month: 'monthly', week: 'weekly', day: 'daily' })[periodBy] || 'monthly'; cwoSyncTypeUI();
     }
     window.getCwoCompareExport = () => CMP_EXPORT;
 
@@ -3653,8 +3719,9 @@
       const f1 = v => v === null || v === undefined ? 'N/A' : v.toFixed(1) + '%';
 
       // ---- Card 1: demand & concentration
-      const months = META.months.filter(m => list.some(r => r.m === m));
-      const mc = months.map(m => list.filter(r => r.m === m).length);
+      const pg = cwoPeriodGroups(list);
+      const months = pg.map(x => x.label);
+      const mc = pg.map(x => x.count);
       const lastM = months[months.length - 1], prevM = months[months.length - 2];
       const lastC = mc[mc.length - 1] || 0, prevC = mc[mc.length - 2] || 0;
       const trend = prevM ? (lastC - prevC) / (prevC || 1) * 100 : null;
@@ -3772,9 +3839,10 @@ function dccExecPanel(hostId, o) {
       const pct = (a, c) => c ? a / c * 100 : 0;
       const Bd = (v, c = 'text-white') => `<strong class="${c}">${v}</strong>`, bad = 'text-rose-400', good = 'text-emerald-400';
       const S = cwoSlaStats(list);
-      const months = META.months.filter(m => list.some(r => r.m === m));
+      const pg = cwoPeriodGroups(list);
+      const months = pg.map(x => x.label);
       const lm = months[months.length - 1], pm = months[months.length - 2];
-      const lc = list.filter(r => r.m === lm).length, pc = pm ? list.filter(r => r.m === pm).length : 0;
+      const lc = pg.length ? pg[pg.length - 1].count : 0, pc = pm ? pg[pg.length - 2].count : 0;
       const tr = pm && pc ? (lc - pc) / pc * 100 : null;
       const P = list.filter(r => ['NEW', 'ASSIGNMENT', 'ACKNOWLEDGEMENT', 'INPROGRESS'].includes(String(r.st || '').toUpperCase()));
       const a30 = P.filter(r => (r.aging || 0) > 30).length;
